@@ -1,0 +1,161 @@
+"""
+Road Accident Severity Analysis using Linear Regression
+-------------------------------------------------------
+
+This script creates a linear regression model to analyze road accident severity
+based on key factors such as speed, driver age, alcohol level, and road conditions.
+
+It:
+1. Generates a synthetic dataset
+2. Trains a Linear Regression model
+3. Saves the dataset, model, and plot for future use
+4. Makes predictions for a hypothetical case
+5. Explains how such a model can help in accident prevention
+
+Author: [Your Name]
+Date: [YYYY-MM-DD]
+"""
+
+# =============================
+# 1. Import Libraries
+# =============================
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.linear_model import LinearRegression
+from sklearn.metrics import mean_squared_error, r2_score
+import joblib
+import os
+
+# =============================
+# 2. Generate Synthetic Dataset
+# =============================
+np.random.seed(42)
+n = 1000
+
+df = pd.DataFrame({
+    "vehicle_speed": np.random.normal(60, 15, n).clip(10, 140),  # km/h
+    "driver_age": np.random.normal(35, 12, n).clip(16, 90),
+    "alcohol_level": np.random.exponential(0.2, n),  # arbitrary units
+    "num_vehicles": np.random.choice([1, 2, 3, 4], size=n, p=[0.6, 0.25, 0.1, 0.05]),
+    "seatbelt_used": np.random.choice([0, 1], size=n, p=[0.2, 0.8]),
+    "weather": np.random.choice(["clear", "rain", "fog", "snow"], size=n, p=[0.7, 0.2, 0.08, 0.02]),
+    "road_type": np.random.choice(["urban", "rural", "highway"], size=n, p=[0.5, 0.2, 0.3]),
+    "time_of_day": np.random.choice(["day", "night"], size=n, p=[0.75, 0.25])
+})
+
+# Create severity score (dependent variable)
+severity = (
+    0.03 * df["vehicle_speed"] +
+    0.02 * df["driver_age"] * 0.1 +
+    2.5 * df["alcohol_level"] +
+    1.2 * (df["seatbelt_used"] == 0).astype(float) +
+    0.8 * (df["time_of_day"] == "night").astype(float) +
+    1.0 * df["num_vehicles"].clip(0, 4) * 0.5
+)
+
+severity += df["weather"].map({"clear": 0.0, "rain": 0.8, "fog": 1.2, "snow": 1.8})
+severity += df["road_type"].map({"urban": 0.2, "rural": 0.9, "highway": 0.5})
+severity += np.random.normal(0, 1.2, n)
+
+df["severity_score"] = severity.clip(0, 20)
+
+# Save dataset
+os.makedirs("output", exist_ok=True)
+df.to_csv("output/road_accidents.csv", index=False)
+
+# =============================
+# 3. Split Data
+# =============================
+X = df.drop(columns=["severity_score"])
+y = df["severity_score"]
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+# =============================
+# 4. Preprocess & Train Model
+# =============================
+numeric_features = ["vehicle_speed", "driver_age", "alcohol_level", "num_vehicles"]
+categorical_features = ["seatbelt_used", "weather", "road_type", "time_of_day"]
+
+numeric_transformer = StandardScaler()
+categorical_transformer = OneHotEncoder(handle_unknown="ignore")
+
+preprocessor = ColumnTransformer(
+    transformers=[
+        ("num", numeric_transformer, numeric_features),
+        ("cat", categorical_transformer, categorical_features)
+    ]
+)
+
+model = Pipeline(steps=[
+    ("preprocessor", preprocessor),
+    ("regressor", LinearRegression())
+])
+
+model.fit(X_train, y_train)
+
+# =============================
+# 5. Evaluate Model
+# =============================
+y_pred = model.predict(X_test)
+rmse = mean_squared_error(y_test, y_pred, squared=False)
+r2 = r2_score(y_test, y_pred)
+
+print("\nModel Performance on Test Data")
+print("----------------------------------")
+print(f"RMSE: {rmse:.3f}")
+print(f"R² Score: {r2:.3f}")
+
+# =============================
+# 6. Save Model & Plot
+# =============================
+joblib.dump(model, "output/accident_severity_model.pkl")
+
+plt.figure(figsize=(6, 4))
+plt.scatter(y_test, y_pred, color="blue", alpha=0.6)
+plt.xlabel("Actual Severity Score")
+plt.ylabel("Predicted Severity Score")
+plt.title("Actual vs Predicted Accident Severity")
+plt.savefig("output/pred_vs_actual.png", bbox_inches="tight")
+plt.close()
+
+# =============================
+# 7. Predict for Hypothetical Case
+# =============================
+new_data = pd.DataFrame([{
+    "vehicle_speed": 95,
+    "driver_age": 28,
+    "alcohol_level": 0.6,
+    "num_vehicles": 2,
+    "seatbelt_used": 0,
+    "weather": "rain",
+    "road_type": "highway",
+    "time_of_day": "night"
+}])
+
+predicted_severity = model.predict(new_data)[0]
+print("\nExample Prediction (Hypothetical Case)")
+print("----------------------------------")
+print(new_data.to_string(index=False))
+print(f"\nPredicted Severity Score: {predicted_severity:.2f}")
+
+# =============================
+# 8. Interpretation
+# =============================
+print("""
+Interpretation:
+---------------
+Higher vehicle speed, alcohol level, night-time driving, poor weather,
+and not using a seatbelt tend to increase the predicted severity score.
+
+Practical Use:
+--------------
+In underdeveloped countries, such a model can:
+- Help traffic departments identify high-risk areas or conditions
+- Support public awareness campaigns (e.g., on seatbelt use)
+- Allocate resources effectively for accident response and prevention
+""")
